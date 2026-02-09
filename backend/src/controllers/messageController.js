@@ -1,4 +1,5 @@
 import { messageService } from '../services/messageService.js';
+import { getIO } from '../config/socket.js';
 
 export const messageController = {
     async sendMessage(req, res) {
@@ -28,6 +29,14 @@ export const messageController = {
                 userId,
                 file: req.file
             });
+
+            const io = getIO();
+            const socketId = req.headers['x-socket-id'];
+            if(socketId){
+                io.to(chatId).except(socketId).emit('recieve_message', message)
+            } else {
+                io.to(chatId).emit('recieve_message', message)
+            }
 
             res.status(200).json({ success: true, data: message, error: null });
         } catch (error) {

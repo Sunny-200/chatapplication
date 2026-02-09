@@ -15,6 +15,7 @@ export const chatController = {
             }
 
             const chat = await chatService.createChat({ userIds, name, adminUserId });
+            
             res.status(200).send({ success: true, data: chat, error: null });
         } catch (error) {
             res.status(400).send({ success: false, data: null, error: error.message });

@@ -52,13 +52,24 @@ export const messageService = {
             }
         }
 
-        return await messageRepository.createMessage({
+        const createdMessage = await messageRepository.createMessage({
             encryptedText,
             blobLocation,
             chatId,
             senderId: userId,
             messageType
         });
+
+        let presignedUrl;
+        if(blobLocation) {
+            presignedUrl = this.generatePresignedUrl(blobLocation)
+        }
+
+        return {
+            ...createdMessage,
+            text: text,
+            presignedUrl: presignedUrl
+        }
     },
 
     async getMessages({ chatId, userId, limit = 20, offset = 0 }) {
@@ -83,25 +94,7 @@ export const messageService = {
             }
 
             if (msg.blob_location) {
-                try {
-                    const cacheKey = REDIS_KEYS.PRESIGNED_URL(msg.blob_location);
-                    const cachedUrl = await redisHelpers.getCache(cacheKey);
-
-                    if (cachedUrl) {
-                        presignedUrl = cachedUrl;
-                    } else {
-                        const command = new GetObjectCommand({
-                            Bucket: s3BucketName,
-                            Key: msg.blob_location
-                        });
-                        presignedUrl = await getSignedUrl(s3, command, { expiresIn: 3600 });
-
-                        // Cache for slightly less than expiry to be safe (e.g., 3500s)
-                        await redisHelpers.setCache(cacheKey, presignedUrl, 3500);
-                    }
-                } catch (err) {
-                    console.error(`Failed to generate/retrieve presigned URL for message ${msg.id}:`, err);
-                }
+                presignedUrl = this.generatePresignedUrl(msg.blob_location)
             }
 
             const formattedMsg = { ...msg };
@@ -115,5 +108,30 @@ export const messageService = {
                 presignedUrl
             };
         }));
+    },
+
+    async generatePresignedUrl (blobLocation) {
+        let presignedUrl;
+        try {
+            const cacheKey = REDIS_KEYS.PRESIGNED_URL(blobLocation);
+            const cachedUrl = await redisHelpers.getCache(cacheKey);
+
+            if (cachedUrl) {
+                presignedUrl = cachedUrl;
+            } else {
+                const command = new GetObjectCommand({
+                    Bucket: s3BucketName,
+                    Key: blobLocation
+                });
+                presignedUrl = await getSignedUrl(s3, command, { expiresIn: 3600 });
+
+                // Cache for slightly less than expiry to be safe (e.g., 3500s)
+                await redisHelpers.setCache(cacheKey, presignedUrl, 3500);
+            }
+        } catch (err) {
+            console.error(`Failed to generate/retrieve presigned URL for message :`, err);
+        }
+
+        return presignedUrl;
     }
 };

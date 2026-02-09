@@ -7,6 +7,7 @@ import { uploadErrorHandler } from './src/middlewares/upload.js';
 import userRoutes from './src/routes/userRoutes.js';
 import chatRoutes from './src/routes/chatRoutes.js';
 import { rateLimiter } from './src/middlewares/rateLimiter.js';
+import { initializeSocket } from './src/config/socket.js';
 
 dotenv.config();
 
@@ -45,6 +46,8 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`Server running on port http://localhost:${PORT}`)
 });
+
+initializeSocket(server)

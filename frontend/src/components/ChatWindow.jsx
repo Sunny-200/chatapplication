@@ -5,12 +5,14 @@ import MessageList from './MessageList';
 import MessageInput from './MessageInput';
 import ChatPlaceholder from './ChatPlaceholder';
 import { getMessages, sendMessage } from '../api/chat';
+import { useSocket } from '../context/SocketContext';
 
 const ChatWindow = ({ selectedChat, currentUserId }) => {
     const [message, setMessage] = useState('');
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const scrollRef = useRef(null);
+    const socket = useSocket();
 
     const fetchMessages = async (chatId) => {
         try {
@@ -24,6 +26,7 @@ const ChatWindow = ({ selectedChat, currentUserId }) => {
                     status: 'sent'
                 }));
                 setMessages(formatted);
+                console.log(formatted)
             }
         } catch (error) {
             console.error('Error fetching messages:', error);
@@ -35,6 +38,27 @@ const ChatWindow = ({ selectedChat, currentUserId }) => {
     useEffect(() => {
         if (selectedChat?.id) {
             fetchMessages(selectedChat.id);
+            if(socket){
+                console.log("Joining chat")
+                socket.emit('join_chat', selectedChat.id);
+
+                const handleRecieveMessage = (message) => {
+                    console.log(message)
+                    setMessages((prev)=> {
+                        if(prev.find(m=>m.id === message.id)){
+                            return prev;
+                        }
+
+                        return [...prev, {
+                            ...message, 
+                            decryptedText: message.text, // Map 'text' to 'decryptedText' for UI compatibility
+                            status: 'sent'
+                        }]
+                    })
+                }
+
+                socket.on("recieve_message", handleRecieveMessage)
+            }
         } else {
             setMessages([]);
         }
@@ -63,7 +87,11 @@ const ChatWindow = ({ selectedChat, currentUserId }) => {
             if (text) formData.append('text', text);
             if (file) formData.append('attachment', file);
 
-            const response = await sendMessage(formData);
+            const response = await sendMessage(formData, {
+                headers: {
+                    "X-Socket-ID": socket?.id
+                }
+            });
 
             if (response.success) {
                 const apiMsg = response.data;
